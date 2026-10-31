@@ -9,8 +9,8 @@ from PIL import Image, ImageDraw
 sys.path.insert(0, str(Path(__file__).parent)); import rr_long as RL
 from v3_build import font, text_c, W, H
 ap = argparse.ArgumentParser(); ap.add_argument('wd'); ap.add_argument('out'); ap.add_argument('runs')
-ap.add_argument('--A', default='/workspace/crowd-test-3.mp4,ss=0,use=3'); ap.add_argument('--B', default='/workspace/crowd-test-2.mp4,ss=0,use=2,zoom=1.25')
-ap.add_argument('--C', default='/workspace/crowd-test-3.mp4,ss=0,use=3,flip=1,zoom=1.4'); ap.add_argument('--slot', type=float, default=3.0)
+ap.add_argument('--A', default='/workspace/crowd-test-3.mp4,ss=0,use=3,seed=11,counter=0.06'); ap.add_argument('--B', default='/workspace/crowd-test-2.mp4,ss=0,use=2,seed=22')
+ap.add_argument('--C', default='/workspace/crowd-test-3.mp4,ss=0,use=3,flip=1,seed=33,counter=0.06'); ap.add_argument('--slot', type=float, default=3.0)
 ap.add_argument('--hard', default='v7_x1_S2'); ap.add_argument('--soft', default='v7_x1_S1')
 a = ap.parse_args(); wd = Path(a.wd); out = Path(a.out); ROOT = Path(a.runs); SLOT = a.slot
 def grad(h, al=200, top=False):
@@ -58,10 +58,10 @@ def layer_res():
     for k, (h1, big, sm, col) in enumerate(rows):
         d.rounded_rectangle([30, y, W - 30, y + 238], 22, fill=(22, 26, 40, 255) if k % 2 == 0 else (28, 32, 48, 255))
         d.text((60, y + 18), h1, font=font(36), fill=(190, 200, 220, 255)); d.text((60, y + 70), big, font=font(68), fill=col); d.text((60, y + 168), sm, font=font(32), fill=(205, 210, 224, 255)); y += 258
-    d.rounded_rectangle([30, y + 10, W - 30, y + 210], 22, fill=(18, 40, 30, 255), outline=(110, 220, 150, 255), width=3)
-    text_c(d, y + 34, '規制が弱い条件だと', font(38), (190, 235, 205, 255), shadow=False)
-    text_c(d, y + 92, f"改札まで 中央値{n['soft_med']}分（最長{n['soft_worst']}分）", font(50), (110, 230, 150, 255), shadow=False)
-    text_c(d, y + 152, '結果は条件で大きく変わります', font(32), (190, 235, 205, 255), shadow=False)
+    d.rounded_rectangle([30, y + 10, W - 30, y + 232], 22, fill=(18, 30, 36, 255), outline=(110, 220, 150, 255), width=3)
+    text_c(d, y + 34, '入場規制がゆるいと改札まで約%d分。' % round(n['soft_med']), font(44), (110, 230, 150, 255), shadow=False)
+    text_c(d, y + 100, '厳しい規制で約%d分以上動けない' % n['longest_med'], font(46), (255, 120, 100, 255), shadow=False)
+    text_c(d, y + 172, '結果は条件で大きく変わります', font(30), (190, 200, 215, 255), shadow=False)
     text_c(d, H - 120, '密度7人/㎡超は「押しつぶされる危険な密度」', font(32), (255, 150, 200, 255), shadow=False); return L
 def layer_ass():
     L = Image.new('RGBA', (W, H), (10, 10, 18, 255)); d = ImageDraw.Draw(L); y = 200
@@ -83,12 +83,13 @@ def sh(cmd):
     if not os.environ.get('FORCE') and o.endswith(('t_a.mp4', 't_b.mp4', 't_c.mp4', 'seg_m1.mp4', 'seg_m2.mp4', 'seg_m3.mp4', 'seg_r.mp4', 'seg_s.mp4')) and Path(o).exists(): return
     subprocess.run(cmd, check=True)
 def slot(spec, out_name):
-    parts = spec.split(','); path = parts[0]; kv = dict(p.split('=') for p in parts[1:]); ss = float(kv.get('ss', 0)); use = float(kv.get('use', SLOT)); flip = int(kv.get('flip', 0)); zoom = float(kv.get('zoom', 1.2))
-    sw, shh = int(1080 * zoom) // 2 * 2, int(1920 * zoom) // 2 * 2; ox, oy = (sw - 1080) // 2, (shh - 1920) // 2; st_ = SLOT / use
-    vf = (f"[0:v]setpts={st_}*(PTS-STARTPTS),fps=30,{'hflip,' if flip else ''}scale={sw}:{shh}:flags=lanczos,rotate='0.012*sin(2*PI*0.55*t)+0.004*sin(2*PI*2.3*t)':ow=iw:oh=ih:c=black@0,"
-          f"crop=1080:1920:x='{ox}+{0.3 * ox:.0f}*sin(2*PI*0.7*t)+{0.08 * ox:.0f}*sin(2*PI*3.1*t)':y='{oy}+{0.24 * oy:.0f}*sin(2*PI*0.5*t+1)+{0.06 * oy:.0f}*sin(2*PI*3.7*t)',split[a][b];"
-          "[b]gblur=sigma=14,format=yuva420p,geq=lum='lum(X,Y)':cb='cb(X,Y)':cr='cr(X,Y)':a='255*clip((0.16*H-Y)/(0.10*H),0,1)'[bb];[a]format=yuva420p[aa];[aa][bb]overlay=0:0,noise=alls=3:allf=t,format=yuv420p[v]")
-    sh(['ffmpeg', '-y', '-loglevel', 'error', '-ss', str(ss), '-t', str(use), '-i', path, '-an', '-filter_complex', vf, '-map', '[v]', '-t', str(SLOT), '-c:v', 'libx264', '-crf', '17', '-pix_fmt', 'yuv420p', '-r', '30', str(wd / out_name)])
+    parts = spec.split(','); path = parts[0]; kv = dict(p.split('=') for p in parts[1:]); ss = float(kv.get('ss', 0)); use = float(kv.get('use', SLOT)); flip = int(kv.get('flip', 0))
+    raw = wd / ('hh_' + out_name)
+    sh(['python3', str(Path(__file__).parent / 'crowd_handheld.py'), path, str(ss), str(use), str(SLOT), str(raw), str(flip), kv.get('seed', '1'), kv.get('counter', '0')])
+    # signage blur on the top band + film grain (no zoom/pan here: the motion is the random handheld shake from crowd_handheld.py)
+    vf = ("[0:v]split[a][b];[b]gblur=sigma=14,format=yuva420p,geq=lum='lum(X,Y)':cb='cb(X,Y)':cr='cr(X,Y)':a='255*clip((0.27*H-Y)/(0.10*H),0,1)'[bb];"
+          "[a]format=yuva420p[aa];[aa][bb]overlay=0:0,noise=alls=3:allf=t,format=yuv420p[v]")
+    sh(['ffmpeg', '-y', '-loglevel', 'error', '-i', str(raw), '-filter_complex', vf, '-map', '[v]', '-t', str(SLOT), '-c:v', 'libx264', '-crf', '17', '-pix_fmt', 'yuv420p', '-r', '30', str(wd / out_name)])
     return wd / out_name
 def mp4(pat, name):
     dst = wd / name; sh(['ffmpeg', '-y', '-loglevel', 'error', '-framerate', '30', '-i', str(wd / pat), '-vf', 'noise=alls=2:allf=t', '-c:v', 'libx264', '-crf', '17', '-pix_fmt', 'yuv420p', str(dst)]); return dst
@@ -100,17 +101,17 @@ eR, eS = still('L_R.png', 6.4, 'seg_r.mp4'), still('L_S.png', 6.6, 'seg_s.mp4')
 segs = [sA, m1, sB, m2, m3, sC, eR, eS]
 dur = [float(subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', str(s)])) for s in segs]
 XF = .3; inputs = sum([['-i', str(s)] for s in segs], [])
-fc = ['[0:v][1:v][2:v][3:v][4:v][5:v]concat=n=6:v=1:a=0,fps=30,settb=1/15360[hc]']   # hard cuts: no map HUD bleeds into a crowd cut
+fc = ['[0:v][1:v][2:v][3:v][4:v][5:v][6:v]concat=n=7:v=1:a=0,fps=30,settb=1/15360[hc]']   # hard cuts: no map HUD bleeds into a crowd cut
 st_ = [0.0]
 for d_ in dur[:6]: st_.append(st_[-1] + d_)
 t6 = st_[6]
-fc.append(f'[hc][6:v]xfade=transition=fade:duration={XF}:offset={t6 - XF:.3f}[xr]'); fc.append(f'[xr][7:v]xfade=transition=fade:duration={XF}:offset={t6 + dur[6] - 2 * XF:.3f}[xs]')
-total = t6 + dur[6] + dur[7] - 2 * XF; n = len(segs); fc.append('[xs]format=rgba[b]')
+fc.append(f'[hc][7:v]xfade=transition=fade:duration={XF}:offset={t6 + dur[6] - XF:.3f}[xs]')   # crowd C -> result card is a HARD cut; only result -> end card cross-fades
+total = t6 + dur[6] + dur[7] - XF; n = len(segs); fc.append('[xs]format=rgba[b]')
 ov = [('A', st_[0] + 0.15, st_[1] - 0.1), ('B', st_[2] + 0.1, st_[3] - 0.1), ('C', st_[5] + 0.1, st_[6] - 0.1)]
 for j, (k, s0, e0) in enumerate(ov):
     inputs += ['-loop', '1', '-i', str(wd / f'L_{k}.png')]
     fc.append(f'[{n+j}:v]format=rgba,fade=t=in:st={s0:.2f}:d=0.3:alpha=1,fade=t=out:st={e0-0.25:.2f}:d=0.25:alpha=1[l{k}]')
-fc.append('[b][lA]overlay=0:0[o1]'); fc.append('[o1][lB]overlay=0:0[o2]'); fc.append('[o2][lC]overlay=0:0[o3]'); fc.append('[o3]format=yuv420p[v]')
+fc.append('[b][lA]overlay=0:0[o1]'); fc.append('[o1][lB]overlay=0:0[o2]'); fc.append(f"[o2][lC]overlay=0:0:enable='lt(t,{t6 - 0.04:.3f})'[o3]"); fc.append('[o3]format=yuv420p[v]')
 audio = '/workspace/demos/halloween-escape-series/science-sim-v2/bed_s14.wav'
 cmd = ['ffmpeg', '-y', '-loglevel', 'error'] + inputs + ['-stream_loop', '-1', '-i', audio, '-filter_complex', ';'.join(fc), '-map', '[v]', '-map', f'{n+3}:a', '-t', f'{total:.3f}',
        '-af', f'afade=t=in:st=0:d=0.5,afade=t=out:st={total-1.2:.2f}:d=1.2,loudnorm=I=-14:TP=-1.5:LRA=7', '-r', '30', '-c:v', 'libx264', '-crf', '26', '-preset', 'medium', '-pix_fmt', 'yuv420p',
