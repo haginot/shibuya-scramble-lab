@@ -206,11 +206,12 @@ function build(sim,E){
   const map=dijkstra(bw,bh,targetCells.map(r=>lk(X(r),Z(r))),lpass,cost);
   const tr=cells.at(-1),zx=alt?X(snap(...Rt.edge)):G.front.x,zz=alt?Z(snap(...Rt.edge)):G.front.z;
   const freeFlow=length/E.freeSpeed,simLimit=Math.round(freeFlow*E.rule.limitFactor+E.rule.limitSlack);
-  return {key:Rt.key,gate:Rt.gate,kind:Rt.kind,recommended:!!Rt.recommended,color:Rt.color,label:G?G.label:Rt.label,sources:[...new Set([...Rt.sources,...(G?G.sources:[])])],
+  return {spawnDelay:Rt.spawnDelay||0,key:Rt.key,gate:Rt.gate,kind:Rt.kind,recommended:!!Rt.recommended,color:Rt.color,label:G?G.label:Rt.label,sources:[...new Set([...Rt.sources,...(G?G.sources:[])])],
    start:{x:X(S0),z:Z(S0),label:ST.label,sources:ST.sources},path,zone:{x:zx,z:zz,radius:alt?8:E.frontRadius},length,freeFlow,simLimit,
    offsim:alt?[[zx,zz],Rt.station??Rt.edge]:null,offsimLabel:Rt.offsimLabel||null,edgeBearing:alt?bearing([zx,zz],Rt.station??Rt.edge):null,
    _:{cells,targetCells,targetSet:new Set(targetCells),map,bx,bz,bw,bh,gate:G?gi[Rt.gate]:-1,tr,startCells:SC}};});
- return {RE,W,N,pass,mainPass,xwalk,signalled,railCells:railCells.size,crossings:crossings.length,bridges:bridges.length,DC,DN,darea,gates,routes,startCells,ek,X,Z};
+ const inCells=E.inflow?disc(snap(...E.inflow.at),E.inflow.radius||10):null;// science-sim-v7: spawn cells of the continuous inflow from behind
+ return {inCells,RE,W,N,pass,mainPass,xwalk,signalled,railCells:railCells.size,crossings:crossings.length,bridges:bridges.length,DC,DN,darea,gates,routes,startCells,ek,X,Z};
 }
 
 // ─── outdoor simulation ──────────────────────────────────────────────────────
@@ -220,9 +221,9 @@ export class JRCrowdSimulation extends HalloweenSimulation{
   // Alighting schedule (assumption): per gate, a burst every headway s leaves the concourse model and
   // appears at the gate front at the concourse model's exit time. Fixed before the run.
   const horizon=E.warmup+E.tmax,schedule=JR_GATES.map(G=>outboundExits(G,E,horizon));
-  const nOut=schedule.reduce((s,l)=>s+l.length,0);
-  super({...config,mode:'halloween',hour:config.hour??HALLOWEEN.hour,agents:base+per*nr+nOut},osm,plateau,traffic);
-  this.mode='jr';this.E=E;this.baseN=base;this.walkN=per*nr;this.outN=nOut;
+  const nOut=schedule.reduce((s,l)=>s+l.length,0),nIn=E.inflow?Math.ceil(E.inflow.rate*horizon):0;
+  super({...config,mode:'halloween',hour:config.hour??HALLOWEEN.hour,agents:base+per*nr+nOut+nIn},osm,plateau,traffic);
+  this.mode='jr';this.E=E;this.baseN=base;this.walkN=per*nr;this.outN=nOut;this.inN=nIn;
   this.decks=this.openDecks();
   for(const [x0,z0,x1,z1] of [...JR_DIVIDERS,...JR_INTERIOR])for(let z=Math.floor(z0);z<Math.ceil(z1);z++)for(let x=Math.floor(x0);x<Math.ceil(x1);x++){const k=this.g.key(x+.5,z+.5);if(k>=0)this.solid[k]=1;}
   // Initial placement only (before t = 0, not a teleport): anyone standing in a now-solid cell starts elsewhere.
@@ -231,15 +232,18 @@ export class JRCrowdSimulation extends HalloweenSimulation{
     let k=-1;for(let t=0;t<50;t++){this.placeBackground(i);k=this.g.key(this.x[i],this.z[i]);if(k>=0&&this.occ[k]<MODEL.occ)break;}if(k>=0)this.occ[k]++;
     this.px[i]=this.x[i];this.pz[i]=this.z[i];this.vx[i]=this.vz[i]=0;moved++;}
    this.constructed=was;this.startMoved=moved;}
-  const key=JSON.stringify([E.RE,E.frontRadius,E.startRadius,E.corridor,E.offCost,...(E.routeDefs||E.gateCapacity?[E.routeDefs||null,E.gateCapacity||null]:[])]);let byG=cache.get(this.g);if(!byG){byG=new Map();cache.set(this.g,byG);}
+  const key=JSON.stringify([E.RE,E.frontRadius,E.startRadius,E.corridor,E.offCost,...(E.routeDefs||E.gateCapacity?[E.routeDefs||null,E.gateCapacity||null]:[]),E.inflow?.at||null,E.inflow?.radius||null]);let byG=cache.get(this.g);if(!byG){byG=new Map();cache.set(this.g,byG);}
   let s=byG.get(key);if(!s){s=build(this,E);byG.set(key,s);}this.e=s;
   const n=this.n;
   this.jRoute=new Int8Array(n).fill(-1);this.jGate=new Int8Array(n).fill(-1);this.jRank=new Int16Array(n);this.jSpawnAt=new Float32Array(n).fill(Infinity);
   this.jBorn=new Float32Array(n).fill(NaN);this.jReach=new Float32Array(n).fill(NaN);this.jDone=new Float32Array(n).fill(NaN);this.jDense=new Float32Array(n);this.jCrush=new Float32Array(n);this.jMax=new Float32Array(n);
   this.routeList=[];let i=base;
-  s.routes.forEach((R,r)=>{const ids=[];for(let j=0;j<per;j++,i++){ids.push(i);this.jRoute[i]=r;this.jGate[i]=R._.gate;this.jRank[i]=j;this.jSpawnAt[i]=E.warmup+j*E.spawnGap;}this.routeList.push({r,ids,player:ids[0]});});
+  s.routes.forEach((R,r)=>{const ids=[];for(let j=0;j<per;j++,i++){ids.push(i);this.jRoute[i]=r;this.jGate[i]=R._.gate;this.jRank[i]=j;this.jSpawnAt[i]=E.warmup+(R.spawnDelay||0)+j*E.spawnGap;}this.routeList.push({r,ids,player:ids[0]});});
   this.outStart=i;this.outList=schedule.map(()=>[]);
   schedule.forEach((list,k)=>{for(const t of list){this.jGate[i]=k;this.jSpawnAt[i]=t;this.outList[k].push(i);i++;}});
+  // science-sim-v7 (optional): continuous inflow of station-bound people from behind (assumption: E.inflow.rate p/s, all heading for gate E.inflow.gate), platform capacity of the Hachiko-gate platform.
+  this.inList=[];for(let j=0;j<nIn;j++,i++){this.jGate[i]=E.inflow.gate??0;this.jSpawnAt[i]=j/E.inflow.rate;this.inList.push(i);}this.inNext=0;this.inRetries=0;
+  this.plat=E.platform||null;this.platLoad=this.plat?.init||0;this.nextTrain=this.plat?(this.plat.offset??60):Infinity;this.platFull=0;this.platTrains=0;
   let crossers=0;for(let j=base;j<n;j++){if(this.motion[j]===1)crossers++;const k=this.g.key(this.x[j],this.z[j]);if(k>=0&&this.occ[k])this.occ[k]--;
    this.motion[j]=PENDING;this.x[j]=this.px[j]=HIDDEN;this.z[j]=this.pz[j]=HIDDEN;this.vx[j]=this.vz[j]=0;}
   this.active-=crossers;this.admitted-=crossers;
@@ -285,7 +289,7 @@ export class JRCrowdSimulation extends HalloweenSimulation{
   this.boundDebt=Math.min(this.boundDebt,20);}
  // Station-bound people (crowd + route walkers) within queueReach of gate k's admission zone.
  gateQueue(k){const G=this.e.gates[k],m=G._.map,lim=this.E.queueReach;let c=0;for(let i=0;i<this.n;i++){const mo=this.motion[i];if((mo!==BOUND&&mo!==WALK)||this.jGate[i]!==k)continue;if(this.efield(m,this.x[i],this.z[i])<=lim)c++;}return c;}
- admit(i,k,kind){const G=this.e.gates[k];this.tokens[k]-=1;this.admitLog[k].push([Math.round(this.time*1e3)/1e3,kind,i]);
+ admit(i,k,kind){const G=this.e.gates[k];this.tokens[k]-=1;if(this.plat&&k===this.plat.gate)this.platLoad++;this.admitLog[k].push([Math.round(this.time*1e3)/1e3,kind,i]);
   const key=this.g.key(this.x[i],this.z[i]);if(key>=0&&this.occ[key])this.occ[key]--;this.jDone[i]=this.time;
   this.motion[i]=kind===1?DONE:INSIDE;this.x[i]=this.px[i]=HIDDEN;this.z[i]=this.pz[i]=HIDDEN;this.vx[i]=this.vz[i]=0;}
  extraAgent(i,x,z,dt,phase,walkLeft){const m=this.motion[i],s=this.e,E=this.E;if(m===PENDING||m===DONE||m===INSIDE)return;
@@ -302,7 +306,7 @@ export class JRCrowdSimulation extends HalloweenSimulation{
    else{v=this.efield(G._.map,x,z);dir=this.dirGate(G,x,z);if(!dir){if(!this.roadBlocked(x,z)){this.attachSegment(i);this.boundGaveUp++;return;}dir=[Math.sin(this.heading[i]),Math.cos(this.heading[i])];}}// BOUND
    if(G){const r=s.ek(x,z);
     if(r>=0&&G._.frontSet.has(r)){// Admission zone: through the metering when a slot is free, else wait.
-     if(this.tokens[k]>=1){this.admit(i,k,m===WALK?1:0);return;}
+     if(this.tokens[k]>=1&&!(this.plat&&k===this.plat.gate&&this.platLoad>=this.plat.cap)){this.admit(i,k,m===WALK?1:0);return;}
      this.move(i,x,z,G.front.x-x,G.front.z-z,1,0,true,false,false,false);this.heading[i]=Math.atan2(G.x-x,G.z-z);return;}
     if(v<=E.queueReach&&!this.roadBlocked(x,z)){// In the queue (never on the road): stop when the square metre ahead is packed.
      const ak=this.g.key(x+dir[0]*1.1,z+dir[1]*1.1);if(ak>=0&&this.occ[ak]>=E.queueStop){this.move(i,x,z,dir[0],dir[1],1,0,true,false,false,false);this.heading[i]=Math.atan2(dir[0],dir[1]);return;}
@@ -324,6 +328,11 @@ export class JRCrowdSimulation extends HalloweenSimulation{
    let ok=false;for(let t=0;t<12&&!ok;t++){const SC=s.routes[br.r]._.startCells,r=SC[Math.floor(this.jrng()*SC.length)],x=Math.fround(s.X(r)-.3+this.jrng()*.6),z=Math.fround(s.Z(r)-.3+this.jrng()*.6),kk=key(x,z);
     if(kk<0||occ[kk]>=2||this.sidewalkBlocked(x,z))continue;occ[kk]++;this.x[i]=this.px[i]=x;this.z[i]=this.pz[i]=z;this.vx[i]=this.vz[i]=0;this.motion[i]=WALK;this.jBorn[i]=this.time;ok=true;}
    if(!ok){this.spawnRetries++;break;}}
+  if(this.plat){while(this.time>=this.nextTrain){this.platLoad=Math.max(0,this.platLoad-this.plat.board);this.nextTrain+=this.plat.headway;this.platTrains++;}if(this.platLoad>=this.plat.cap)this.platFull+=dt;}
+  if(this.inN)while(this.inNext<this.inN){const i=this.inList[this.inNext];if(this.jSpawnAt[i]>this.time+1e-9)break;const IC=s.inCells;let ok=false;
+   for(let t=0;t<12&&!ok;t++){const r=IC[Math.floor(this.jrng()*IC.length)],x=Math.fround(s.X(r)-.3+this.jrng()*.6),z=Math.fround(s.Z(r)-.3+this.jrng()*.6),kk=key(x,z);
+    if(kk<0||occ[kk]>=3||this.sidewalkBlocked(x,z))continue;occ[kk]++;this.x[i]=this.px[i]=x;this.z[i]=this.pz[i]=z;this.vx[i]=this.vz[i]=0;this.motion[i]=BOUND;this.jBorn[i]=this.time;this.speed[i]=1.0+this.jrng()*.4;ok=true;}
+   if(!ok){this.inRetries++;break;}this.inNext++;}
   // Alighting passengers appear in their gate's admission zone at the scheduled time (≤ 3 per m²).
   this.outList.forEach((ids,k)=>{const G=s.gates[k];for(const i of ids){if(this.motion[i]!==PENDING)continue;if(this.jSpawnAt[i]>this.time+1e-9)break;
    let ok=false;for(let t=0;t<12&&!ok;t++){const r=G._.front[Math.floor(this.jrng()*G._.front.length)],x=Math.fround(s.X(r)-.3+this.jrng()*.6),z=Math.fround(s.Z(r)-.3+this.jrng()*.6),kk=key(x,z);
