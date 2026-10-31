@@ -101,7 +101,9 @@ def label(dr, xy, text, sz, fill=(38, 42, 56, 255), bg=(255, 255, 255, 238), anc
     f = F(sz); tw = dr.textlength(text, font=f); x, y = xy
     dr.rounded_rectangle([x - tw / 2 - 14, y - sz * 0.62, x + tw / 2 + 14, y + sz * 0.62], int(sz * 0.4), fill=bg, outline=(110, 116, 132, 150), width=2)
     dr.text((x - tw / 2, y - sz * 0.66), text, font=f, fill=fill)
-def mmss(sec): sec = max(0, int(sec)); return f'{sec//60:02d}:{sec%60:02d}'
+def mmss(sec):
+    sec = max(0, int(sec))
+    return f'{sec//3600}:{sec//60%60:02d}:{sec%60:02d}' if sec >= 3600 else f'{sec//60:02d}:{sec%60:02d}'
 def dens_col(d): return tuple(int(v * 0.8) for v in HEAT_RGB[min(255, int(d / DMAX * 255))][:3])
 def agents_at(ts, hold=False):
     k = int(ts // STEP) * STEP; u = (ts - k) / STEP
@@ -169,7 +171,8 @@ def render(spec):
     # arrow to the station gate (text 駅はこっち→)
     gx, gz = P(*GATE); ang = math.atan2(gz - ypz, gx - ypx)
     gd = math.hypot(gx - ypx, gz - ypz)
-    if gd < 260:
+    if extra.get('dist'): pass
+    elif gd < 260:
         top = gz - 70; dr.line([(gx, top - 120), (gx, top)], fill=(36, 58, 86, 255), width=20)
         dr.polygon([(gx, top + 44), (gx - 40, top - 6), (gx + 40, top - 6)], fill=(36, 58, 86, 255))
         label(dr, (min(max(gx, 230), W - 230), top - 170), '駅はこっち ↓', 50, fill=(255, 255, 255, 255), bg=(36, 58, 86, 245))
@@ -180,6 +183,13 @@ def render(spec):
         hd = 46; dr.polygon([(bx + math.cos(ang) * hd, bz + math.sin(ang) * hd), (bx + math.cos(ang + 2.5) * hd, bz + math.sin(ang + 2.5) * hd), (bx + math.cos(ang - 2.5) * hd, bz + math.sin(ang - 2.5) * hd)], fill=(36, 58, 86, 255))
         txt = '駅はこっち →' if math.cos(ang) >= 0 else '← 駅はこっち'
         label(dr, (min(max((ax + bx) / 2, 230), W - 230), (az + bz) / 2 - 62), txt, 48, fill=(255, 255, 255, 255), bg=(36, 58, 86, 245))
+    if extra.get('dist'):
+        sx, sz_ = P(7.05, 46.5); gx2, gz2 = P(*GATE); n = 26
+        for q in range(n):
+            if q % 2 == 0:
+                a0, a1 = q / n, (q + 1) / n
+                dr.line([(sx + (gx2 - sx) * a0, sz_ + (gz2 - sz_) * a0), (sx + (gx2 - sx) * a1, sz_ + (gz2 - sz_) * a1)], fill=(36, 58, 86, 255), width=10)
+        label(dr, (sx + (gx2 - sx) * 0.62, sz_ + (gz2 - sz_) * 0.62 - 95), extra['dist'], 56, fill=(255, 255, 255, 255), bg=(36, 58, 86, 245))
     # trail
     tt = [t for t in range(int(tB), int(ts) + 1) if t in track][-260:]
     tr = [P(*track[t][:2]) for t in tt] + [(ypx, ypz)]
@@ -194,7 +204,7 @@ def render(spec):
     # HUD: elapsed + density only
     pn = Image.new('RGBA', (W, 330), (0, 0, 0, 0)); pd = ImageDraw.Draw(pn)
     pd.rounded_rectangle([30, 36, W - 30, 316], 36, fill=(255, 255, 255, 240), outline=(120, 126, 142, 150), width=2)
-    pd.text((70, 56), '経過時間', font=F(38), fill=(100, 108, 126, 255)); pd.text((70, 104), mmss(el), font=F(150), fill=(34, 38, 52, 255))
+    pd.text((70, 56), '経過時間', font=F(38), fill=(100, 108, 126, 255)); pd.text((70, 104 if el < 3600 else 124), mmss(el), font=F(150 if el < 3600 else 118), fill=(34, 38, 52, 255))
     pd.text((560, 56), 'あなたの周囲の密度', font=F(38), fill=(100, 108, 126, 255))
     col = dens_col(rho)
     if rho >= 7: pd.text((560, 118), '押しつぶされる', font=F(60), fill=col + (255,)); pd.text((560, 190), '危険な密度', font=F(60), fill=col + (255,))
@@ -224,26 +234,35 @@ def render(spec):
 # ---- timeline specs
 E = lambda e: tB + e   # elapsed -> sim t
 CAM_WIDE = (-35, -5, 330); CAM_ROUTE = (70, 22, 150); CAM_Q = (94, 17, 46); CAM_H = (95, 17, 30)
-def seg(kind, e0, e1, dur, cams, cap=None, sub=None):
+def seg(kind, e0, e1, dur, cams, cap=None, sub=None, dist=None):
     n = int(dur * FPS); out = []
     for i in range(n):
         u = i / max(n - 1, 1); el = e0 + (e1 - e0) * u
         if kind == 'play': ts = E(el)
         elif kind == 'ff': ts = E(e0 if u < .5 else e1)
         else: ts = E(e0)
-        out.append((kind, ts, u, cams, el, {'vt': 0, 'q': u, 'cap': cap, 'sub': sub}))
+        out.append((kind, ts, u, cams, el, {'vt': 0, 'q': u, 'cap': cap, 'sub': sub, 'dist': dist}))
     return out
 WH, YL, RD = (34, 38, 52, 255), (140, 92, 0, 255), (120, 32, 110, 255)
+GR = (90, 98, 116, 255)
+CAM_STAT = (50, 33, 120)
 specs = []
+# PART 1 (KEY=GA, J=hero): statue -> gate.  PART 2 (GA hero): stuck, fast-forward to ~2 h.  PART 3 (KEY=BKN): turn back north from the gate front.
+HERO_STOP = int(os.environ.get('V7_STOP', 2510)); HERO_END = int(os.environ.get('V7_END', 7190)); D84 = os.environ.get('V7_DIST', '直線わずか約84m')
 if PART == 1:
-    specs += seg('play', 0, 24, 6.0, [(0, *CAM_WIDE), (.55, *CAM_WIDE), (1, *CAM_ROUTE)], cap=[('改札のあるハチ公口へ向かう', 50, WH)])
-    specs += seg('ff', 24, 185, 1.0, [(0, *CAM_ROUTE), (1, *CAM_Q)], sub='人が詰まってきた')
-    specs += seg('play', 185, 209, 6.0, [(0, *CAM_Q), (1, *CAM_Q)], cap=[('改札はすぐそこ。でも…', 50, YL)])
+    specs += seg('play', 0, 20, 5.0, [(0, *CAM_STAT), (1, *CAM_ROUTE)], cap=[('ハチ公像 → ハチ公口', 52, WH), ('改札まで たったの約84m', 44, YL)], dist=D84)
+    specs += seg('ff', 20, 62, 0.7, [(0, *CAM_ROUTE), (1, *CAM_Q)])
+    specs += seg('hold', 62, 62, 1.4, [(0, *CAM_Q), (1, *CAM_Q)], cap=[('約1分で改札の約20m手前まで来られる', 40, WH), ('（シミュレーション実測）', 32, GR)])
+elif PART == 2:
+    specs += seg('ff', 62, HERO_STOP - 20, 1.3, [(0, *CAM_Q), (1, *CAM_H)])
+    specs += seg('play', HERO_STOP - 20, HERO_STOP - 4, 4.0, [(0, *CAM_H), (1, *CAM_H)], cap=[('改札の目の前。ここで完全に止まった', 46, RD)])
+    specs += seg('ff', HERO_STOP - 4, HERO_END, 1.8, [(0, *CAM_H), (1, *CAM_H)])
+    specs += seg('hold', HERO_END, HERO_END, 2.4, [(0, *CAM_H), (1, *CAM_H)], cap=[('連続 約%d分、1歩も動けない' % round((HERO_END - HERO_STOP) / 60), 52, RD), ('（この1人の実測・2時間たっても改札の外）', 32, GR)])
 else:
-    specs += seg('ff', 209, 300, 0.9, [(0, *CAM_Q), (1, *CAM_H)])
-    specs += seg('play', 300, 324, 6.0, [(0, *CAM_H), (1, *CAM_H)], cap=[('前にも後ろにも進めない', 52, RD)])
-    specs += seg('ff', 324, 560, 1.4, [(0, *CAM_H), (1, *CAM_H)], sub='動かないまま')
-    specs += seg('hold', 560, 560, 1.7, [(0, *CAM_H), (1, *CAM_H)], cap=[('連続 約5分、1歩も動けない', 54, RD), ('（この1人のシミュレーション実測）', 34, (90, 98, 116, 255))])
+    BK_END = int(os.environ.get('V7_BKEND', 3590))
+    specs += seg('play', 0, 16, 4.0, [(0, 90, 15, 36), (1, 62, 12, 90)], cap=[('改札の前から北へ引き返そうとすると…', 42, WH)])
+    specs += seg('ff', 16, BK_END, 1.4, [(0, 62, 12, 90), (1, 25, 8, 120)])
+    specs += seg('hold', BK_END, BK_END, 2.6, [(0, 25, 8, 120), (1, 25, 8, 120)], cap=[('北へは進めない。1時間で抜けられた人 0/24', 42, RD), ('（南へは14/24人が脱出、10人は1時間たっても出られず）', 30, GR)])
 if FR: a, c = map(int, FR.split(':')); idx = list(range(a, c))
 else: idx = list(range(len(specs)))
 # assign video time for blink
