@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""science-sim-v7 builder (title: ハチ公口に向かってはいけない／改札を通るだけで2時間近く／引き返せるのは南だけ).
+"""science-sim-v7 builder (title: ハチ公口に向かってはいけない／改札を通るだけで2時間近く／北へは引き返せない).
 usage: v7_build.py WORKDIR OUT.mp4 RUNS_ROOT [--A path[,ss=0,use=3,flip=0,zoom=1.2]] [--B ...] [--C ...] [--slot 3.0]
 WORKDIR must hold map frames m1/f%04d.png m2/... m3/... (map_v7.py parts 1-3).  The three crowd slots are inputs (default: SNS test clips);
 each slot is SLOT seconds long: the clip is trimmed to `use` s from `ss`, stretched to the slot length, shaken/swayed, top blurred (signage)."""
@@ -36,7 +36,7 @@ def layer_A():
     L = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(L); L.paste((0, 0, 0, 255), (0, 0), grad(980, 235, True))
     text_c(d, 90, 'ハチ公口に', font(110), (255, 255, 255, 255)); text_c(d, 225, '向かってはいけない', font(100), (255, 80, 70, 255))
     text_c(d, 390, '改札を通るだけで', font(76), (255, 255, 255, 255)); text_c(d, 490, '2時間近く', font(140), (255, 214, 64, 255))
-    text_c(d, 690, '引き返せるのは南だけ', font(62), (255, 255, 255, 255))
+    text_c(d, 690, '北へは引き返せない', font(62), (255, 255, 255, 255))
     text_c(d, H - 250, '渋谷ハロウィンのヤバさを', font(44), (235, 238, 248, 255)); text_c(d, H - 190, '人流シミュレーションしてみた', font(44), (235, 238, 248, 255)); return L
 def layer_B():
     L = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(L); L.paste((0, 0, 0, 255), (0, H - 800), grad(800, 235))
@@ -44,7 +44,7 @@ def layer_B():
     text_c(d, H - 340, '連続 約%d分以上' % NUM['longest_med'], font(120), (255, 214, 64, 255)); text_c(d, H - 190, '（24人の中央値）', font(38), (225, 228, 240, 255)); return L
 def layer_C():
     L = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(L); L.paste((0, 0, 0, 255), (0, H - 900), grad(900, 240))
-    text_c(d, H - 640, '引き返せるのは南だけ', font(78), (255, 255, 255, 255)); text_c(d, H - 500, '進んだら', font(120), (255, 255, 255, 255)); text_c(d, H - 350, '最後', font(190), (255, 70, 70, 255)); return L
+    text_c(d, H - 640, '北へは引き返せない', font(78), (255, 255, 255, 255)); text_c(d, H - 500, '進んだら', font(120), (255, 255, 255, 255)); text_c(d, H - 350, '最後', font(190), (255, 70, 70, 255)); return L
 def layer_res():
     L = Image.new('RGBA', (W, H), (10, 10, 18, 255)); d = ImageDraw.Draw(L); n = NUM
     text_c(d, 90, 'シミュレーションの実測', font(62), (255, 255, 255, 255), shadow=False)
@@ -53,7 +53,7 @@ def layer_res():
     rows = [('ハチ公像 → ハチ公口', '直線 約84m', '約1分で改札の約20m手前へ', (255, 255, 255, 255)),
             ('改札の前で完全に止まる', '連続 約%d分以上' % n['longest_med'], '（中央値。最長 約%d分以上）' % n['longest_max'], (255, 214, 90, 255)),
             ('改札に入れたか', f"{n['ga_unfin']}/24人が入れず", f"{n['ga_obs_min']}分たっても。入れた{n['ga_inside']}人は{n['ga_inside_min'][0]}分・{n['ga_inside_min'][1]}分", (255, 90, 90, 255)),
-            ('改札の前から引き返す', f"北 {n['bkn_done']}/24人　南 {n['bks_done']}/24人", f"南の中央値{n['bks_med']}分。ただし{n['bks_unfin']}人は1時間たっても出られず", (255, 150, 90, 255))]
+            ('改札の前から北へ引き返す', f"{n['bkn_done']}/24人が抜けられた", "1時間たっても（改札前から出発）", (255, 150, 90, 255))]
     y = 300
     for k, (h1, big, sm, col) in enumerate(rows):
         d.rounded_rectangle([30, y, W - 30, y + 238], 22, fill=(22, 26, 40, 255) if k % 2 == 0 else (28, 32, 48, 255))

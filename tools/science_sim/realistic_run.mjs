@@ -37,7 +37,7 @@ const onKeyframe=k=>{const t=Math.round(k.t);let ids=[],n=0,inwin=0;
  const row={t,w:wrow,done:sim.routeList.map(br=>br.ids.map(i=>Number.isFinite(sim.jDone[i])?Math.round((sim.jDone[i]-sim.jBorn[i])*10)/10:null))};
  // people within 110 m of the centre, and local density (<=4 m) around walker 0 of GA
  let cnt=0;for(let i=0;i<sim.baseN;i++){const x=sim.x[i];if(x===HIDDEN)continue;if(Math.abs(x-CENTER[0])<=HALF&&Math.abs(sim.z[i]-CENTER[1])<=HALF)cnt++;}row.n=cnt;if(sim.plat){row.plat=sim.platLoad;row.platFull=Math.round(sim.platFull);}row.adm=sim.admitLog.map(l=>l.length);row.inSp=sim.inNext||0;row.inRetry=sim.inRetries||0;
- if(t%STEP===0&&t<=DUMPMAX){const xs=[],zs=[];for(let i=0;i<sim.baseN;i++){const x=sim.x[i],z=sim.z[i];if(x===HIDDEN||Math.abs(x-CENTER[0])>HALF||Math.abs(z-CENTER[1])>HALF)continue;ids.push(i);xs.push(Math.round((x-CENTER[0])*8));zs.push(Math.round((z-CENTER[1])*8));}
+ if(t%STEP===0&&t<=DUMPMAX){const xs=[],zs=[];for(let i=0;i<(SC.dumpAll?sim.x.length:sim.baseN);i++){const x=sim.x[i],z=sim.z[i];if(x===HIDDEN||Math.abs(x-CENTER[0])>HALF||Math.abs(z-CENTER[1])>HALF)continue;ids.push(i);xs.push(Math.round((x-CENTER[0])*8));zs.push(Math.round((z-CENTER[1])*8));}
   const b=Buffer.alloc(8+ids.length*8);b.writeInt32LE(t,0);b.writeInt32LE(ids.length,4);ids.forEach((id,j)=>{b.writeUInt32LE(id,8+8*j);b.writeInt16LE(xs[j],12+8*j);b.writeInt16LE(zs[j],14+8*j);});fs.writeSync(fd,b);}
  tracks.push(row);nk++;if(nk%(SC.partialEvery||60)===0){console.log('kf',nk,'t',t,'n',cnt,'done',row.done.map(a=>a.filter(v=>v!=null).length).join('/'),((Date.now()-t0)/1000|0)+'s');fs.writeFileSync(path.join(OUT,'partial.json'),JSON.stringify({SC,tracks}));}};
 const summary=sim.runJR({onKeyframe});fs.closeSync(fd);

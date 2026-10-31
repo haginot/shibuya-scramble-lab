@@ -262,7 +262,7 @@ else:
     BK_END = int(os.environ.get('V7_BKEND', 3590))
     specs += seg('play', 0, 16, 4.0, [(0, 90, 15, 36), (1, 62, 12, 90)], cap=[('改札の前から北へ引き返そうとすると…', 42, WH)])
     specs += seg('ff', 16, BK_END, 1.4, [(0, 62, 12, 90), (1, 25, 8, 120)])
-    specs += seg('hold', BK_END, BK_END, 2.6, [(0, 25, 8, 120), (1, 25, 8, 120)], cap=[('北へは進めない。1時間で抜けられた人 0/24', 42, RD), ('（南へは14/24人が脱出、10人は1時間たっても出られず）', 30, GR)])
+    specs += seg('hold', BK_END, BK_END, 2.6, [(0, 25, 8, 120), (1, 25, 8, 120)], cap=[('北へは進めない。1時間で抜けられた人 0/24', 42, RD), ('（シミュレーション実測）', 30, GR)])
 if FR: a, c = map(int, FR.split(':')); idx = list(range(a, c))
 else: idx = list(range(len(specs)))
 # assign video time for blink
