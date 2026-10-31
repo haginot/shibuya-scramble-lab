@@ -35,7 +35,7 @@ def walker(T,k,j,X):
                 else: run[xx]=0
             else: run[xx]=0
     return dict(born=born,done=None if done is None else done-born,obs=pos[-1][0]-born,stuck=stuck,zone=zone,first=first,longest=longest,rmax=rmax,fin_d=math.hypot(pos[-1][1]-GATE[0],pos[-1][2]-GATE[1]))
-def analyze(d,X=(10,20)):
+def analyze(d,X=(10,20,40,400)):
     r,src=load(d);T=r['tracks'];last=T[-1]['t'];out={'scen':r['SC']['name'],'src':src,'tsim':last,'routes':{}}
     for k in T[0]['w']:
         W=[walker(T,k,j,X) for j in range(len(T[0]['w'][k]))];W=[w for w in W if w]

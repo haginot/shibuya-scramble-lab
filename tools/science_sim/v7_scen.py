@@ -3,6 +3,7 @@ def scen(mult,S):
     holds=[{"t0":300+600*k,"t1":420+600*k} for k in range(-1,13)]
     P={'S0':dict(idle=.85,cap=.45,cl=(600,1200,-400),plat=None),
        'S1':dict(idle=.85,cap=.45,cl=(600,1200,-400),plat=dict(gate=0,cap=1500,init=1400,board=40,headway=150,offset=60)),
+       'S3':dict(idle=.85,cap=.45,cl=(600,1200,-400),plat=dict(gate=0,cap=1500,init=1400,board=20,headway=150,offset=60)),
        'S2':dict(idle=.90,cap=.30,cl=(900,1200,-300),plat=dict(gate=0,cap=1500,init=1400,board=40,headway=150,offset=60))}[S]
     d,per,o=P['cl']
     sc=dict(name=f"v7_x{mult}_{S}",mult=mult,tmax=7200,warmup=600,keyframe=2,weid=True,idle=P['idle'],moverScale=.5,start=[7,47],v7=True,lateDelay=3600,dumpStep=1000,dumpMax=0,partialEvery=300,
