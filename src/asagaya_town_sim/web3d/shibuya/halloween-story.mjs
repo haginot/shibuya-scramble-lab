@@ -8,26 +8,41 @@ export const RELIEF_TIME=1092;
 export const smooth=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);};
 const mix=(a,b,u)=>a.map((v,i)=>v+(b[i]-v)*u);
 const crossing=[[-64,144,-126],[0,3,6]],blueprint=[[0,210,.01],[0,0,0]];
+// A dedicated close comparison camera: the old matched OFF/ON replay reused
+// the 144m-high establishing-shot camera, so a 561-vs-463 person difference
+// (17%) shrank to near-indistinguishable specks. Pulled roughly a third of
+// the distance/height so individual costumed people and the open pavement
+// gaps they leave behind actually read on a phone.
+const compareCam=[[-27,40,-53],[0,2,5]];
 // The whole six-arm launch holds before the continuous outward journey.
 const poses=[
  [0,...blueprint],[.04,...blueprint],[.68,...crossing],[1.5,...crossing],
  [2.9,[-60,148,-123],[0,3,6]],
- [3.45,[-17,2.4,-18],[12,1.5,10]],[3.65,[-9,2.4,-10],[18,1.5,14]],
+ // Pedestrian passes sit at 4.2m, not 2.4m: costumed hat tips peak near 2.7m,
+ // so a camera below that height can end up almost on top of a crowd member
+ // mid-path (unknowable in advance since waypoints are fixed but crowd
+ // positions are simulated). At 4.2m the vertical clearance above any nearby
+ // geometry is >1.5m, which keeps the camera's forward distance to any
+ // vertex safely above the renderer's near plane, so the pass can glide
+ // close over the crowd without a point ever filling the frame as a
+ // blown-up, unreadable color field (the exact failure the iter12 critique
+ // caught at 17.72s: "camera clipping", purple/cream geometry with no shape).
+ [3.45,[-17,4.2,-18],[12,1.9,10]],[3.65,[-9,4.2,-10],[18,1.9,14]],
  [4.30,[352,5300,4600],[352,0,-660]],[5.05,[352,5300,4600],[352,0,-660]],
  [5.40,[-165,340,-225],[55,12,75]],[6.3,[-165,340,-225],[55,12,75]],
  [8.15,[-370,440,-3070],[-70,10,-2650]],
  [8.45,[-370,440,-3070],[-70,10,-2650]],
  [8.75,[-1430,500,-210],[-1120,12,210]],[9.15,[-1430,500,-210],[-1120,12,210]],
  [9.5,[610,650,920],[1000,30,1420]],[9.85,[650,610,980],[1000,30,1420]],
- [10.3,...crossing],[13.8,...crossing],
+ [10.3,...compareCam],[13.8,...compareCam],
  // A second, closing pedestrian-eye pass through the now-thinner crowd: the
  // required return-to-eye-level beat, not a repeat of the 3.45s hook descent.
- [17.05,...crossing],[17.4,[23,2.5,-19],[-8,1.5,7]],[18.05,[-18,2.5,15],[9,1.5,-9]],
+ [17.05,...crossing],[17.4,[23,4.2,-19],[-8,1.9,7]],[18.05,[-18,4.2,15],[9,1.9,-9]],
  [18.3,...crossing],[18.5,...crossing],
  [19.85,...blueprint],[20,...blueprint],
 ];
 export function cameraAt(seconds,fixed=false){
- if(fixed)return{position:crossing[0],target:crossing[1]};
+ if(fixed)return{position:compareCam[0],target:compareCam[1]};
  // Track the same 900s Yamanote departure into the visible lantern platform.
  if(seconds>6.05&&seconds<8.15){
   const s=storyAt(seconds),e=EVENTS[2],path=[[55,75],...e.corridor.slice(1,-1),[e.position[0]-430,e.position[1]+200],[e.position[0]-430,e.position[1]]];
